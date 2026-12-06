@@ -4,8 +4,8 @@
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
-    QApplication::setApplicationName("FissionReactorOptimizer");
-    QApplication::setApplicationDisplayName(QString::fromUtf8("裂变反应堆搭建优化器"));
+    QApplication::setApplicationName("fission_reactor_tool");
+    QApplication::setApplicationDisplayName(QString::fromUtf8("裂变反应堆工具"));
 
     MainWindow window;
     window.show();

@@ -88,7 +88,7 @@ HomePageWidget::HomePageWidget(QWidget* parent) : QWidget(parent)
     rootLayout->setContentsMargins(28, 24, 28, 24);
     rootLayout->setSpacing(16);
 
-    auto* titleLabel = new QLabel(QString::fromUtf8("裂变反应堆优化器"), this);
+    auto* titleLabel = new QLabel(QString::fromUtf8("裂变反应堆工具"), this);
     titleLabel->setAlignment(Qt::AlignCenter);
     titleLabel->setStyleSheet(QStringLiteral("font-size: 26px; font-weight: 700;"));
     rootLayout->addWidget(titleLabel);

@@ -257,7 +257,7 @@ void appendLatestLog(const BuildRequest& request, const OptimizationResult& resu
         return;
     }
 
-    os << "==== FissionReactor Debug Performance " << timestamp() << " ====\n";
+    os << "==== FissionReactorTool Debug Performance " << timestamp() << " ====\n";
     os << "status: success\n";
     const int fuelCellCount = request.massProduction.has_value()
         ? request.massProduction->cellCount()
@@ -279,7 +279,7 @@ void appendFailureLog(const BuildRequest& request, const char* errorType, const 
         return;
     }
 
-    os << "==== FissionReactor Debug Performance " << timestamp() << " ====\n";
+    os << "==== FissionReactorTool Debug Performance " << timestamp() << " ====\n";
     os << "status: failed\n";
     const int fuelCellCount = request.massProduction.has_value()
         ? request.massProduction->cellCount()

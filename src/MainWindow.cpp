@@ -320,7 +320,7 @@ QString nextResultFilePath(const QString& directoryPath)
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
-    setWindowTitle(QString::fromUtf8("裂变反应堆搭建优化器"));
+    setWindowTitle(QString::fromUtf8("裂变反应堆工具"));
     resize(1180, 760);
 
     pageStack_ = new QStackedWidget(this);

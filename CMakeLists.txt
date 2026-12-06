@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(FissionReactorOptimizer LANGUAGES CXX)
+project(FissionReactorTool LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -77,7 +77,7 @@ add_library(fission_reactor_core STATIC
 
 target_include_directories(fission_reactor_core PUBLIC include)
 
-qt_add_executable(fission_reactor
+qt_add_executable(fission_reactor_tool
     WIN32
     src/main.cpp
     src/GenerationPageWidget.cpp
@@ -97,7 +97,7 @@ qt_add_executable(fission_reactor
     include/SimulationPageWidget.h
 )
 
-target_link_libraries(fission_reactor PRIVATE fission_reactor_core Qt6::Widgets)
+target_link_libraries(fission_reactor_tool PRIVATE fission_reactor_core Qt6::Widgets)
 
 enable_testing()
 
