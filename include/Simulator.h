@@ -42,6 +42,7 @@ struct FuelSimulation {
 struct WallConnectionResult {
     int heatingClusters = 0;
     int disconnectedHeatingClusters = 0;
+    std::vector<Pos> disconnectedHeatingClusterPositions;
 
     bool allConnected() const { return heatingClusters > 0 && disconnectedHeatingClusters == 0; }
 };

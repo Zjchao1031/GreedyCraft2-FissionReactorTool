@@ -101,6 +101,22 @@ void writeCounters(std::ostream& os) {
     writeTimeMetric(os, "time.allSourcesTargetFuel", metrics.allSourcesTargetFuelNs);
     writeTimeMetric(os, "time.hasNoEmptyInteriorPlane", metrics.hasNoEmptyInteriorPlaneNs);
     writeTimeMetric(os, "time.finalizeCandidate", metrics.finalizeCandidateNs);
+    writeTimeMetric(os, "time.massProductionValidation", metrics.massProductionValidationNs);
+    writeTimeMetric(os, "time.massProductionFill", metrics.massProductionFillNs);
+    writeTimeMetric(os, "time.massProductionConnection", metrics.massProductionConnectionNs);
+    writeTimeMetric(os, "time.massProductionFinalize", metrics.massProductionFinalizeNs);
+    writeTimeMetric(os, "time.massProductionGeometryEnumeration", metrics.massProductionGeometryEnumerationNs);
+    writeTimeMetric(os, "time.massProductionCandidateSearch", metrics.massProductionCandidateSearchNs);
+    writeTimeMetric(os, "time.massProductionNetworkBuild", metrics.massProductionNetworkBuildNs);
+    writeTimeMetric(os, "time.massProductionChainProbe", metrics.massProductionChainProbeNs);
+    writeTimeMetric(os, "time.massProductionLayerFill", metrics.massProductionLayerFillNs);
+    writeTimeMetric(os, "time.massProductionLayerAssembly", metrics.massProductionLayerAssemblyNs);
+    writeTimeMetric(os, "time.massProductionAssemblyGridBuild", metrics.massProductionAssemblyGridBuildNs);
+    writeTimeMetric(os, "time.massProductionAssemblyEvaluate", metrics.massProductionAssemblyEvaluateNs);
+    writeTimeMetric(os, "time.massProductionAssemblyGridGather", metrics.massProductionAssemblyGridGatherNs);
+    writeTimeMetric(os, "time.massProductionAssemblyGridMerge", metrics.massProductionAssemblyGridMergeNs);
+    writeTimeMetric(os, "time.massProductionAssemblyGridTrim", metrics.massProductionAssemblyGridTrimNs);
+    writeTimeMetric(os, "time.massProductionAssemblyGridMaterialize", metrics.massProductionAssemblyGridMaterializeNs);
     writeMetric(os, "count.candidates", metrics.candidateCount);
     writeMetric(os, "count.candidateEvaluations", metrics.candidateEvaluations);
     writeMetric(os, "count.dedupSkippedCandidates", metrics.dedupSkippedCandidates);
@@ -146,6 +162,24 @@ void writeCounters(std::ostream& os) {
     writeMetric(os, "count.evaluateValidSinksPasses", metrics.evaluateValidSinksPasses);
     writeMetric(os, "count.evaluateValidSinksPositions", metrics.evaluateValidSinksPositions);
     writeMetric(os, "count.sinkValidityChecks", metrics.sinkValidityChecks);
+    writeMetric(os, "count.massProductionGeometryCandidates", metrics.massProductionGeometryCandidates);
+    writeMetric(os, "count.massProductionCandidateSearches", metrics.massProductionCandidateSearches);
+    writeMetric(os, "count.massProductionNetworkBuilds", metrics.massProductionNetworkBuilds);
+    writeMetric(os, "count.massProductionChainProbeCalls", metrics.massProductionChainProbeCalls);
+    writeMetric(os, "count.massProductionLayerFillCalls", metrics.massProductionLayerFillCalls);
+    writeMetric(os, "count.massProductionLayerAssemblyCalls", metrics.massProductionLayerAssemblyCalls);
+    writeMetric(os, "count.massProductionAssemblyGridBuildCalls", metrics.massProductionAssemblyGridBuildCalls);
+    writeMetric(os, "count.massProductionAssemblyEvaluateCalls", metrics.massProductionAssemblyEvaluateCalls);
+    writeMetric(os, "count.massProductionAssemblyGridRejects", metrics.massProductionAssemblyGridRejects);
+    writeMetric(os, "count.massProductionAssemblyPlanRejects", metrics.massProductionAssemblyPlanRejects);
+    writeMetric(os, "count.massProductionAssemblySourceRejects", metrics.massProductionAssemblySourceRejects);
+    writeMetric(os, "count.massProductionAssemblyActivationRejects", metrics.massProductionAssemblyActivationRejects);
+    writeMetric(os, "count.massProductionAssemblyInvalidSinkRejects", metrics.massProductionAssemblyInvalidSinkRejects);
+    writeMetric(os, "count.massProductionAssemblyFuelCountRejects", metrics.massProductionAssemblyFuelCountRejects);
+    writeMetric(os, "count.massProductionAssemblySinkTrimFallbacks", metrics.massProductionAssemblySinkTrimFallbacks);
+    writeMetric(os, "count.massProductionAssemblyTrimmedSinks", metrics.massProductionAssemblyTrimmedSinks);
+    writeMetric(os, "count.massProductionAssemblyLowerTrimFallbacks", metrics.massProductionAssemblyLowerTrimFallbacks);
+    writeMetric(os, "count.massProductionAssemblyLowerTrimmedSinks", metrics.massProductionAssemblyLowerTrimmedSinks);
     writeMetric(os, "count.mergeLayoutCalls", metrics.mergeLayoutCalls);
     writeMetric(os, "count.mergeNoHeatingSinkRejects", metrics.mergeNoHeatingSinkRejects);
     writeMetric(os, "count.mergeCandidateAttempts", metrics.mergeCandidateAttempts);
@@ -225,7 +259,10 @@ void appendLatestLog(const BuildRequest& request, const OptimizationResult& resu
 
     os << "==== FissionReactor Debug Performance " << timestamp() << " ====\n";
     os << "status: success\n";
-    os << "requestFuelCells: " << request.fuelIndices.size() << '\n';
+    const int fuelCellCount = request.massProduction.has_value()
+        ? request.massProduction->cellCount()
+        : static_cast<int>(request.fuelIndices.size());
+    os << "requestFuelCells: " << fuelCellCount << '\n';
     os << "requestSources: " << requiredSourceCount(request) << '\n';
     os << "resultSize: " << result.grid.internalA() << "x" << result.grid.internalB() << "x"
        << result.grid.internalC() << '\n';
@@ -244,7 +281,10 @@ void appendFailureLog(const BuildRequest& request, const char* errorType, const 
 
     os << "==== FissionReactor Debug Performance " << timestamp() << " ====\n";
     os << "status: failed\n";
-    os << "requestFuelCells: " << request.fuelIndices.size() << '\n';
+    const int fuelCellCount = request.massProduction.has_value()
+        ? request.massProduction->cellCount()
+        : static_cast<int>(request.fuelIndices.size());
+    os << "requestFuelCells: " << fuelCellCount << '\n';
     os << "requestSources: " << requiredSourceCount(request) << '\n';
     os << "errorType: " << (errorType == nullptr ? "unknown" : errorType) << '\n';
     os << "errorMessage: " << (message == nullptr ? "" : message) << '\n';

@@ -7,8 +7,12 @@
 namespace ncfr {
 
 void printResult(std::ostream& os, const OptimizationResult& result) {
-    os << "燃料单元数量: " << result.request.fuelIndices.size() << '\n';
-    os << "中子源数量: " << requiredSourceCount(result.request) << '\n';
+    const int fuelCellCount = result.request.massProduction.has_value()
+        ? result.request.massProduction->cellCount()
+        : static_cast<int>(result.request.fuelIndices.size());
+    os << "燃料单元数量: " << fuelCellCount << '\n';
+    os << "中子源数量: " << result.requiredSourceCount << '\n';
+    os << "有效中子源数量: " << result.effectiveSourceCount << '\n';
     os << "总体冷却余量: " << result.coolingMargin << " H/t\n";
     os << "断开功能块: " << result.disconnectedFunctionalBlocks << '\n';
     os << "有效辐照仓: " << result.functionalIrradiators << '\n';

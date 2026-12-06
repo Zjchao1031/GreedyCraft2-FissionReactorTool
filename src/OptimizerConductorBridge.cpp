@@ -33,9 +33,13 @@ bool canAttemptConductorBridge(
                       [](const ClusterStats& cluster) {
                           return cluster.rawHeating > 0;
                       }) > 1;
+    const bool hasWallDisconnectedCluster =
+        evaluateHeatingClusterWallConnections(grid, sim).disconnectedHeatingClusters > 0;
     return isPreCompactRunnable(sim) && hasSafeFuelFlux(grid, sim) &&
            bridgeCoolingAccepted(sim, coolingPolicy) &&
-           (sim.disconnectedFunctionalBlocks != 0 || hasMultipleHeatingClusters);
+           (sim.disconnectedFunctionalBlocks != 0 ||
+            hasMultipleHeatingClusters ||
+            hasWallDisconnectedCluster);
 }
 
 std::vector<HeatingClusterInfo> heatingClusters(const Grid& grid, const FuelSimulation& sim) {
@@ -82,14 +86,70 @@ std::vector<HeatingClusterInfo> heatingClusters(const Grid& grid, const FuelSimu
     return clusters;
 }
 
+bool clusterTouchesWall(const Grid& grid, const HeatingClusterInfo& cluster) {
+    for (const Pos& pos : cluster.blocks)
+    {
+        bool touchesWall = false;
+        grid.forEachNeighbor6(pos, [&](const Pos& neighbor)
+        {
+            if (grid.isBoundary(neighbor.x, neighbor.y, neighbor.z) &&
+                isCasingLike(grid.at(neighbor.x, neighbor.y, neighbor.z).kind))
+            {
+                touchesWall = true;
+            }
+        });
+        if (touchesWall)
+            return true;
+    }
+    return false;
+}
+
 bool isBridgeMutableBlock(const Block& block) {
     return block.kind == BlockKind::Empty || isSupportMutable(block);
 }
 
+StateVector wallAdjacentMutableMask(
+    const Grid& grid,
+    const StateVector& preserveMask,
+    const StateVector* protectedPositions) {
+    StateVector mask(static_cast<size_t>(grid.volume()), false);
+    for (const Pos& pos : grid.interiorPositions())
+    {
+        const int idx = grid.index(pos.x, pos.y, pos.z);
+        if (preserveMask.at(static_cast<size_t>(idx)) ||
+            (protectedPositions != nullptr &&
+             static_cast<size_t>(idx) < protectedPositions->size() &&
+             protectedPositions->at(static_cast<size_t>(idx))) ||
+            !isBridgeMutableBlock(grid.atIndex(idx)))
+        {
+            continue;
+        }
+
+        bool adjacentToWall = false;
+        grid.forEachNeighbor6(pos, [&](const Pos& neighbor)
+        {
+            if (grid.isBoundary(neighbor.x, neighbor.y, neighbor.z) &&
+                isCasingLike(grid.at(neighbor.x, neighbor.y, neighbor.z).kind))
+            {
+                adjacentToWall = true;
+            }
+        });
+        if (adjacentToWall)
+            mask.at(static_cast<size_t>(idx)) = true;
+    }
+    return mask;
+}
+
 bool canBridgeThrough(const Grid& grid, int idx, const StateVector* protectedPositions,
-                      const StateVector& targetMask) {
+                      const StateVector& targetMask,
+                      const StateVector* allowedPositions) {
     if (targetMask.at(static_cast<size_t>(idx))) {
         return true;
+    }
+    if (allowedPositions != nullptr &&
+        (static_cast<size_t>(idx) >= allowedPositions->size() ||
+         !allowedPositions->at(static_cast<size_t>(idx)))) {
+        return false;
     }
     if (protectedPositions != nullptr && static_cast<size_t>(idx) < protectedPositions->size() &&
         protectedPositions->at(static_cast<size_t>(idx))) {
@@ -101,7 +161,8 @@ bool canBridgeThrough(const Grid& grid, int idx, const StateVector* protectedPos
 std::optional<std::vector<Pos>> shortestConductorPath(
     const Grid& grid, const std::vector<Pos>& starts, const StateVector& targetMask,
     const StateVector* protectedPositions, const std::function<bool(const Pos&)>& targetReached,
-    const std::atomic_bool* cancelRequested) {
+    const std::atomic_bool* cancelRequested,
+    const StateVector* allowedPositions) {
     StateVector visited(static_cast<size_t>(grid.volume()), false);
     std::vector<int> previous(static_cast<size_t>(grid.volume()), -1);
     std::deque<int> queue;
@@ -139,7 +200,7 @@ std::optional<std::vector<Pos>> shortestConductorPath(
             }
             const int nIdx = grid.index(n.x, n.y, n.z);
             if (visited.at(static_cast<size_t>(nIdx)) ||
-                !canBridgeThrough(grid, nIdx, protectedPositions, targetMask)) {
+                !canBridgeThrough(grid, nIdx, protectedPositions, targetMask, allowedPositions)) {
                 return;
             }
             visited.at(static_cast<size_t>(nIdx)) = true;
@@ -182,13 +243,15 @@ bool bridgeStillSafe(
     const Grid& grid, const FuelSimulation& sim,
     ConductorBridgeCoolingPolicy coolingPolicy) {
     return isPreCompactRunnable(sim) && hasSafeFuelFlux(grid, sim) &&
-           bridgeCoolingAccepted(sim, coolingPolicy);
+           bridgeCoolingAccepted(sim, coolingPolicy) &&
+           !hasInvalidSinks(grid, sim);
 }
 
 ConductorBridgeResult connectHeatingClustersWithConductors(Grid grid, const FuelSimulation& initialSim,
                                                            const StateVector* protectedPositions,
                                                            const std::atomic_bool* cancelRequested,
-                                                           ConductorBridgeCoolingPolicy coolingPolicy) {
+                                                           ConductorBridgeCoolingPolicy coolingPolicy,
+                                                           const StateVector* allowedPositions) {
     ConductorBridgeResult result{grid, initialSim, false, false, 0, 0, ""};
     if (!canAttemptConductorBridge(grid, initialSim, coolingPolicy)) {
         result.reason = "notNeeded";
@@ -203,7 +266,63 @@ ConductorBridgeResult connectHeatingClustersWithConductors(Grid grid, const Fuel
         return result;
     }
 
-    const int mainCluster = 0;
+    int mainCluster = -1;
+    for (int clusterIndex = 0; clusterIndex < static_cast<int>(clusters.size()); ++clusterIndex)
+    {
+        if (clusterTouchesWall(grid, clusters.at(static_cast<size_t>(clusterIndex))))
+        {
+            mainCluster = clusterIndex;
+            break;
+        }
+    }
+    if (mainCluster < 0)
+    {
+        StateVector wallMask = wallAdjacentMutableMask(grid, initialSim.heatingClusterBlocks, protectedPositions);
+        const auto wallPath = shortestConductorPath(
+            grid,
+            clusters.front().blocks,
+            wallMask,
+            protectedPositions,
+            [&](const Pos& pos)
+            {
+                return wallMask.at(static_cast<size_t>(grid.index(pos.x, pos.y, pos.z)));
+            },
+            cancelRequested,
+            allowedPositions);
+        if (!wallPath.has_value())
+        {
+            result.reason = "wallPathMissing";
+            return result;
+        }
+
+        Grid trial = grid;
+        StateVector noTargetMask(static_cast<size_t>(grid.volume()), false);
+        const int added = placeConductorsOnPath(trial, *wallPath, noTargetMask, initialSim.heatingClusterBlocks);
+        FuelSimulation trialSim = simulateMixedFuel(trial);
+        if (!bridgeStillSafe(trial, trialSim, coolingPolicy))
+        {
+            result.reason = "wallPathUnsafe";
+            return result;
+        }
+        result.conductorsAdded += added;
+        grid = std::move(trial);
+        result.sim = std::move(trialSim);
+        clusters = heatingClusters(grid, result.sim);
+        for (int clusterIndex = 0; clusterIndex < static_cast<int>(clusters.size()); ++clusterIndex)
+        {
+            if (clusterTouchesWall(grid, clusters.at(static_cast<size_t>(clusterIndex))))
+            {
+                mainCluster = clusterIndex;
+                break;
+            }
+        }
+        if (mainCluster < 0)
+        {
+            result.reason = "wallConnectionMissing";
+            return result;
+        }
+    }
+
     std::vector<int> connectedClusters{mainCluster};
 
     for (int clusterIndex = 0; clusterIndex < static_cast<int>(clusters.size()); ++clusterIndex) {
@@ -216,7 +335,8 @@ ConductorBridgeResult connectHeatingClustersWithConductors(Grid grid, const Fuel
             grid, clusters.at(static_cast<size_t>(clusterIndex)).blocks, targetMask, protectedPositions,
             [&](const Pos& pos) {
                 return targetMask.at(static_cast<size_t>(grid.index(pos.x, pos.y, pos.z)));
-            }, cancelRequested);
+            }, cancelRequested,
+            allowedPositions);
         if (!path.has_value()) {
             result.reason = "clusterPathMissing";
             return result;
@@ -236,11 +356,29 @@ ConductorBridgeResult connectHeatingClustersWithConductors(Grid grid, const Fuel
 
     result.grid = std::move(grid);
     result.sim = simulateMixedFuel(result.grid);
-    result.success =
+    const bool operating =
         coolingPolicy == ConductorBridgeCoolingPolicy::Overall
             ? isOverallCoolingOperatingSimulation(result.grid, result.sim)
             : isSearchAccepted(result.grid, result.sim);
-    result.reason = result.success ? "success" : "finalNotAccepted";
+    const WallConnectionResult wall =
+        evaluateHeatingClusterWallConnections(result.grid, result.sim);
+    if (!operating)
+    {
+        result.reason = "finalNotAccepted";
+    }
+    else if (hasInvalidSinks(result.grid, result.sim))
+    {
+        result.reason = "invalidSinks";
+    }
+    else if (!wall.allConnected())
+    {
+        result.reason = "wallConnectionMissing";
+    }
+    else
+    {
+        result.success = true;
+        result.reason = "success";
+    }
     return result;
 }
 
@@ -249,6 +387,8 @@ void logConductorBridgeCheckpoint(const char* reason, const Grid& grid, const Fu
                                   int clusterCount, int conductorsAdded,
                                   ConductorBridgeCoolingPolicy coolingPolicy) {
     std::ostringstream os;
+    const WallConnectionResult wall =
+        evaluateHeatingClusterWallConnections(grid, sim);
     os << "reason=" << reason
        << " grid=" << gridInteriorLabel(grid)
        << " coolingPolicy="
@@ -259,7 +399,9 @@ void logConductorBridgeCheckpoint(const char* reason, const Grid& grid, const Fu
        << " coolingMargin=" << overallCoolingMargin(sim)
        << " minMargin=" << sim.minClusterMargin
        << " disconnected=" << sim.disconnectedFunctionalBlocks
+       << " invalidSinks=" << (hasInvalidSinks(grid, sim) ? 1 : 0)
        << " clusters=" << clusterCount
+       << " wallDisconnected=" << wall.disconnectedHeatingClusters
        << " conductorsAdded=" << conductorsAdded
        << " rawHeating=" << sim.rawHeating
        << " cooling=" << sim.cooling;

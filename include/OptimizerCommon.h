@@ -2,15 +2,21 @@
 
 #include "OptimizerTypes.h"
 
+#include <functional>
+
 namespace ncfr::optimizer_detail {
+
+using SupportFillStopPredicate = std::function<bool(const Grid&)>;
 
 void throwIfCancelled(const std::atomic_bool* cancelRequested);
 int dimensionVolume(const Dimension& dim);
 int dimensionSpread(const Dimension& dim);
 int dimensionSurface(const Dimension& dim);
+Pos sourcePositionForDirection(const Grid& grid, const Pos& fuelPosition, const Direction& direction);
+bool canPlaceSourceAt(const Grid& grid, const Pos& position);
 void validateRequest(const BuildRequest& request);
 int requiredSourceCountForFuels(const BuildRequest& request);
-std::vector<Dimension> sortedDimensions();
+std::vector<Dimension> sortedDimensions(const BuildRequest& request);
 int adjacentCells(const Grid& grid, const Pos& pos);
 bool isBetweenFuelCells(const Grid& grid, const Pos& pos, int axis);
 RuleContext optimisticRuleContext(const Grid& grid, StateVector& validSinks,
@@ -34,7 +40,8 @@ bool cornerSinkConnectsToInteriorCluster(const Grid& grid,
 void removeUnclusteredCornerManaDustSinks(Grid& grid);
 void fillSupportBlocks(Grid& grid,
                        const SupportBlockOptions* supportOptions = nullptr,
-                       const StateVector* protectedPositions = nullptr);
+                       const StateVector* protectedPositions = nullptr,
+                       const SupportFillStopPredicate& stopPredicate = {});
 std::vector<Pos> fuelPositionsInGrid(const Grid& grid);
 StateVector protectFuelLineBlocks(const Grid& grid);
 bool allSourcesTargetFuel(const Grid& grid);

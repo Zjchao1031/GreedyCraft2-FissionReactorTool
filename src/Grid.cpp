@@ -7,6 +7,8 @@ namespace ncfr {
 namespace {
 
 constexpr int kFuelCellPortRoleCount = 2;
+constexpr int kGenericFuelCellPortInputType = -1;
+constexpr int kGenericFuelCellPortOutputType = -2;
 
 } // namespace
 
@@ -113,6 +115,16 @@ int fuelCellPortType(int fuelIndex, FuelCellPortRole role) {
     return fuelIndex * kFuelCellPortRoleCount + static_cast<int>(role);
 }
 
+int genericFuelCellPortType(FuelCellPortRole role) {
+    return role == FuelCellPortRole::Output
+        ? kGenericFuelCellPortOutputType
+        : kGenericFuelCellPortInputType;
+}
+
+bool isGenericFuelCellPortType(int type) {
+    return type == kGenericFuelCellPortInputType || type == kGenericFuelCellPortOutputType;
+}
+
 int fuelCellPortFuelIndex(int type) {
     if (type < 0) {
         return -1;
@@ -121,6 +133,12 @@ int fuelCellPortFuelIndex(int type) {
 }
 
 FuelCellPortRole fuelCellPortRole(int type) {
+    if (type == kGenericFuelCellPortOutputType) {
+        return FuelCellPortRole::Output;
+    }
+    if (type == kGenericFuelCellPortInputType) {
+        return FuelCellPortRole::Input;
+    }
     return type >= 0 && type % kFuelCellPortRoleCount == static_cast<int>(FuelCellPortRole::Output)
         ? FuelCellPortRole::Output
         : FuelCellPortRole::Input;
@@ -167,6 +185,9 @@ std::string blockDisplayName(const Block& block) {
                 return fuels().at(static_cast<size_t>(fuelIndex)).nameZh + "燃料单元端口(" +
                        fuelCellPortRoleNameZh(fuelCellPortRole(block.type)) + ")";
             }
+        }
+        if (isGenericFuelCellPortType(block.type)) {
+            return std::string("裂变燃料单元端口（") + fuelCellPortRoleNameZh(fuelCellPortRole(block.type)) + "）";
         }
         return "裂变燃料单元端口";
     case BlockKind::IrradiatorPort:

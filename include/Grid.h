@@ -89,6 +89,8 @@ private:
 
 Grid makeShell(int a, int b, int c);
 int fuelCellPortType(int fuelIndex, FuelCellPortRole role);
+int genericFuelCellPortType(FuelCellPortRole role);
+bool isGenericFuelCellPortType(int type);
 int fuelCellPortFuelIndex(int type);
 FuelCellPortRole fuelCellPortRole(int type);
 const char* fuelCellPortRoleNameZh(FuelCellPortRole role);

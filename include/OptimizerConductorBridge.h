@@ -19,7 +19,8 @@ std::optional<std::vector<Pos>> shortestConductorPath(
     const Grid& grid, const std::vector<Pos>& starts,
     const StateVector& targetMask, const StateVector* protectedPositions,
     const std::function<bool(const Pos&)>& targetReached,
-    const std::atomic_bool* cancelRequested);
+    const std::atomic_bool* cancelRequested,
+    const StateVector* allowedPositions = nullptr);
 int placeConductorsOnPath(Grid& grid, const std::vector<Pos>& path,
                           const StateVector& targetMask,
                           const StateVector& preserveMask);
@@ -28,7 +29,8 @@ ConductorBridgeResult connectHeatingClustersWithConductors(
     const StateVector* protectedPositions,
     const std::atomic_bool* cancelRequested,
     ConductorBridgeCoolingPolicy coolingPolicy =
-        ConductorBridgeCoolingPolicy::PerCluster);
+        ConductorBridgeCoolingPolicy::PerCluster,
+    const StateVector* allowedPositions = nullptr);
 
 #ifndef NDEBUG
 void logConductorBridgeCheckpoint(const char* reason, const Grid& grid,

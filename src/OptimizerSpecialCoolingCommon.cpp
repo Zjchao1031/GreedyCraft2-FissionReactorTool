@@ -743,8 +743,9 @@ std::optional<Grid> padMixedFuelGridForSpecialCooling(
     const int newA = maxX - minX + 3;
     const int newB = maxY - minY + 3;
     const int newC = maxZ - minZ + 3;
-    if (newA > kMaxSize || newB > kMaxSize ||
-        newC > kMaxSize) {
+    if (newA > request.maximumSize.interiorA() ||
+        newB > request.maximumSize.interiorB() ||
+        newC > request.maximumSize.interiorC()) {
 #ifndef NDEBUG
         return fail("paddedGridExceedsMaxSize");
 #else

@@ -6,6 +6,11 @@
 
 namespace ncfr::optimizer_detail {
 
+using CoolingExpansionStateValidator =
+    std::function<bool(const Grid&, const FuelSimulation&)>;
+using CoolingExpansionProgressCallback =
+    std::function<void(const Grid&, const FuelSimulation&)>;
+
 Grid expandCooling(Grid grid, const BuildRequest& request,
                    const std::vector<int>& sourceDirections,
                    const std::vector<FuelLineSpec>& fuelLines,
@@ -17,6 +22,8 @@ Grid expandCoolingWithPreserver(
     const CoolingExpansionOptions& options,
     bool allowDisconnectedFunctionalBlocks = false,
     CoolingValidationPolicy coolingPolicy =
-        CoolingValidationPolicy::PerCluster);
+        CoolingValidationPolicy::PerCluster,
+    const CoolingExpansionStateValidator& stateValidator = {},
+    const CoolingExpansionProgressCallback& progressCallback = {});
 
 } // namespace ncfr::optimizer_detail

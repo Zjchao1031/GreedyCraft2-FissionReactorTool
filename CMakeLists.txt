@@ -17,13 +17,10 @@ endif()
 
 qt_standard_project_setup()
 
-qt_add_executable(fission_reactor
-    WIN32
-    src/main.cpp
+set(NCFR_CORE_SOURCES
     src/Data.cpp
     src/FuelPlacementPrefilter.cpp
     src/Grid.cpp
-    src/MainWindow.cpp
     src/NeutronLineTraversal.cpp
     src/Optimizer.cpp
     src/OptimizerCommon.cpp
@@ -32,22 +29,28 @@ qt_add_executable(fission_reactor
     src/OptimizerDirectional.cpp
     src/OptimizerDirectionalCompaction.cpp
     src/OptimizerIrradiator.cpp
+    src/OptimizerMassProduction.cpp
+    src/OptimizerMassProductionActivation.cpp
     src/OptimizerMerge.cpp
     src/OptimizerMixedSpecialCooling.cpp
     src/OptimizerSingle.cpp
     src/OptimizerSingleSpecialCooling.cpp
     src/OptimizerSpecialCoolingCommon.cpp
+    src/Output.cpp
     src/Perf.cpp
     src/ReactorAssembly.cpp
-    src/ReactorGridWidget.cpp
     src/ReactorMetrics.cpp
+    src/ReactorValidation.cpp
     src/Rule.cpp
     src/Simulator.cpp
+)
+
+add_library(fission_reactor_core STATIC
+    ${NCFR_CORE_SOURCES}
     include/Data.h
     include/FuelPlacementPrefilter.h
     include/FuelSpecialCases.h
     include/Grid.h
-    include/MainWindow.h
     include/NeutronLineTraversal.h
     include/NeutronRules.h
     include/Optimizer.h
@@ -57,6 +60,7 @@ qt_add_executable(fission_reactor
     include/OptimizerDiagnostics.h
     include/OptimizerDirectional.h
     include/OptimizerIrradiator.h
+    include/OptimizerMassProduction.h
     include/OptimizerMerge.h
     include/OptimizerSingle.h
     include/OptimizerSpecialCooling.h
@@ -64,12 +68,46 @@ qt_add_executable(fission_reactor
     include/Output.h
     include/Perf.h
     include/ReactorAssembly.h
-    include/ReactorGridWidget.h
     include/ReactorMetrics.h
+    include/ReactorValidation.h
     include/Rule.h
     include/Simulator.h
     include/StateVector.h
 )
 
-target_include_directories(fission_reactor PRIVATE include)
-target_link_libraries(fission_reactor PRIVATE Qt6::Widgets)
+target_include_directories(fission_reactor_core PUBLIC include)
+
+qt_add_executable(fission_reactor
+    WIN32
+    src/main.cpp
+    src/GenerationPageWidget.cpp
+    src/GenerationProgressDialog.cpp
+    src/HomePageWidget.cpp
+    src/MainWindow.cpp
+    src/ReactorJsonExport.cpp
+    src/ReactorGridWidget.cpp
+    src/SimulationPageWidget.cpp
+    include/GenerationPageWidget.h
+    include/GenerationProgressDialog.h
+    include/HomePageWidget.h
+    include/MainWindow.h
+    include/NumericSpinBox.h
+    include/ReactorJsonExport.h
+    include/ReactorGridWidget.h
+    include/SimulationPageWidget.h
+)
+
+target_link_libraries(fission_reactor PRIVATE fission_reactor_core Qt6::Widgets)
+
+enable_testing()
+
+add_executable(mass_production_activation_test
+    tests/MassProductionActivationTest.cpp
+)
+
+target_link_libraries(mass_production_activation_test PRIVATE fission_reactor_core)
+
+add_test(
+    NAME mass_production_activation
+    COMMAND mass_production_activation_test
+)

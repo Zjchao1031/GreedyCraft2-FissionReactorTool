@@ -30,6 +30,24 @@ struct Counters {
     long long allSourcesTargetFuelNs = 0;
     long long hasNoEmptyInteriorPlaneNs = 0;
     long long finalizeCandidateNs = 0;
+    long long massProductionValidationNs = 0;
+    long long massProductionFillNs = 0;
+    long long massProductionConnectionNs = 0;
+    long long massProductionFinalizeNs = 0;
+    long long massProductionGeometryEnumerationNs = 0;
+    long long massProductionCandidateSearchNs = 0;
+    long long massProductionNetworkBuildNs = 0;
+    long long massProductionChainProbeNs = 0;
+    long long massProductionLayerFillNs = 0;
+    long long massProductionLayerAssemblyNs = 0;
+    long long massProductionAssemblyGridBuildNs = 0;
+    long long massProductionAssemblyEvaluateNs = 0;
+#ifndef NDEBUG
+    long long massProductionAssemblyGridGatherNs = 0;
+    long long massProductionAssemblyGridMergeNs = 0;
+    long long massProductionAssemblyGridTrimNs = 0;
+    long long massProductionAssemblyGridMaterializeNs = 0;
+#endif
 
     long long candidateCount = 0;
     long long candidateEvaluations = 0;
@@ -78,6 +96,24 @@ struct Counters {
     long long sinkValidityChecks = 0;
 
 #ifndef NDEBUG
+    long long massProductionGeometryCandidates = 0;
+    long long massProductionCandidateSearches = 0;
+    long long massProductionNetworkBuilds = 0;
+    long long massProductionChainProbeCalls = 0;
+    long long massProductionLayerFillCalls = 0;
+    long long massProductionLayerAssemblyCalls = 0;
+    long long massProductionAssemblyGridBuildCalls = 0;
+    long long massProductionAssemblyEvaluateCalls = 0;
+    long long massProductionAssemblyGridRejects = 0;
+    long long massProductionAssemblyPlanRejects = 0;
+    long long massProductionAssemblySourceRejects = 0;
+    long long massProductionAssemblyActivationRejects = 0;
+    long long massProductionAssemblyInvalidSinkRejects = 0;
+    long long massProductionAssemblyFuelCountRejects = 0;
+    long long massProductionAssemblySinkTrimFallbacks = 0;
+    long long massProductionAssemblyTrimmedSinks = 0;
+    long long massProductionAssemblyLowerTrimFallbacks = 0;
+    long long massProductionAssemblyLowerTrimmedSinks = 0;
     long long mergeLayoutCalls = 0;
     long long mergeNoHeatingSinkRejects = 0;
     long long mergeCandidateAttempts = 0;

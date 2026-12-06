@@ -45,7 +45,69 @@ struct SingleFuelSkeletonSearch {
     const MergeableSingleFuelSearchGoal* mergeableGoal = nullptr;
     bool* mergeableGoalReached = nullptr;
     int targetLineCount = 1;
+    FinalizeFailureKind* mostRelevantFailure = nullptr;
 };
+
+int finalizeFailurePriority(FinalizeFailureKind failure) {
+    switch (failure) {
+    case FinalizeFailureKind::NotRunnable:
+        return 6;
+    case FinalizeFailureKind::UnsafeFlux:
+        return 5;
+    case FinalizeFailureKind::CoolingDeficit:
+        return 4;
+    case FinalizeFailureKind::Disconnected:
+        return 3;
+    case FinalizeFailureKind::WallDisconnected:
+        return 2;
+    case FinalizeFailureKind::Structural:
+        return 1;
+    case FinalizeFailureKind::None:
+        return 0;
+    }
+    return 0;
+}
+
+void recordFinalizeFailure(FinalizeFailureKind failure,
+                           FinalizeFailureKind* mostRelevantFailure) {
+    if (mostRelevantFailure == nullptr || failure == FinalizeFailureKind::None) {
+        return;
+    }
+    if (finalizeFailurePriority(failure) >
+        finalizeFailurePriority(*mostRelevantFailure)) {
+        *mostRelevantFailure = failure;
+    }
+}
+
+std::string singleFuelFailureMessage(const Fuel& fuel,
+                                     FinalizeFailureKind failure) {
+    std::ostringstream stream;
+    stream << "单燃料结构生成失败（" << fuel.nameZh << "）：";
+    switch (failure) {
+    case FinalizeFailureKind::NotRunnable:
+        stream << "候选骨架中的燃料无法稳定运行，请检查点火通道和可用中子源。";
+        break;
+    case FinalizeFailureKind::UnsafeFlux:
+        stream << "候选方案存在超过两倍临界值的燃料通量。";
+        break;
+    case FinalizeFailureKind::CoolingDeficit:
+        stream << "候选方案无法形成满足发热需求的散热结构。";
+        break;
+    case FinalizeFailureKind::Disconnected:
+        stream << "候选方案存在未接入发热集群的有效功能块。";
+        break;
+    case FinalizeFailureKind::WallDisconnected:
+        stream << "候选方案的发热集群未能全部连接外壳。";
+        break;
+    case FinalizeFailureKind::Structural:
+        stream << "候选方案未通过最终结构、平面或端口校验。";
+        break;
+    case FinalizeFailureKind::None:
+        stream << "所选燃料、减速剂和反射器没有形成可继续校验的候选结构。";
+        break;
+    }
+    return stream.str();
+}
 
 std::vector<int> lineDirections(const std::vector<FuelLineSpec>& lines) {
     std::vector<int> directions;
@@ -156,6 +218,7 @@ std::optional<OptimizationResult> trySingleFuelSkeletonSpec(const SingleFuelSkel
         NCFR_PERF_COUNT(bestUpdates);
         return std::move(*result.result);
     }
+    recordFinalizeFailure(result.failure, search.mostRelevantFailure);
     return std::nullopt;
 }
 
@@ -671,7 +734,8 @@ OptimizationResult optimizeSingleFuelDirectionalLayout(const BuildRequest& reque
                                                        const std::vector<std::vector<int>>& sourceCombos,
                                                        const std::atomic_bool* cancelRequested) {
     const Fuel& fuel = fuels().at(static_cast<size_t>(request.fuelIndices.front()));
-    const std::vector<Dimension> dims = singleFuelSearchDimensions();
+    const std::vector<Dimension> dims = singleFuelSearchDimensions(request);
+    FinalizeFailureKind mostRelevantFailure = FinalizeFailureKind::None;
 
     for (const Dimension& dim : dims) {
         for (const std::vector<int>& sourceDirections : sourceCombos) {
@@ -687,6 +751,7 @@ OptimizationResult optimizeSingleFuelDirectionalLayout(const BuildRequest& reque
                 nullptr,
                 nullptr,
                 1,
+                &mostRelevantFailure,
             };
             if (std::optional<OptimizationResult> result = searchSingleFuelSkeletonSpecs(search)) {
                 return std::move(*result);
@@ -694,7 +759,7 @@ OptimizationResult optimizeSingleFuelDirectionalLayout(const BuildRequest& reque
         }
     }
 
-    throw std::runtime_error("无满足输入要求的搭建方法。");
+    throw std::runtime_error(singleFuelFailureMessage(fuel, mostRelevantFailure));
 }
 
 BuildRequest singleFuelRequestForSlot(const BuildRequest& request, int slot) {
@@ -702,6 +767,7 @@ BuildRequest singleFuelRequestForSlot(const BuildRequest& request, int slot) {
     single.fuelIndices = {request.fuelIndices.at(static_cast<size_t>(slot))};
     single.selectedModeratorTypeIndices = request.selectedModeratorTypeIndices;
     single.selectedReflectorTypeIndices = request.selectedReflectorTypeIndices;
+    single.maximumSize = request.maximumSize;
     return single;
 }
 
@@ -732,7 +798,7 @@ MergeableSingleFuelLayout optimizeMergeableSingleFuelForSlot(
     std::optional<MergeableSingleFuelLayout> best;
     bool goalReached = false;
 
-    for (const Dimension& dim : singleFuelSearchDimensions()) {
+    for (const Dimension& dim : singleFuelSearchDimensions(single)) {
         for (const std::vector<int>& sourceDirections : sourceCombos) {
             throwIfCancelled(cancelRequested);
             SingleFuelSkeletonSearch search{

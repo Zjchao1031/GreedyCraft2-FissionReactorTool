@@ -10,6 +10,7 @@
 #include <deque>
 #include <limits>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -34,6 +35,46 @@ int dimensionSpread(const Dimension& dim) {
 
 int dimensionSurface(const Dimension& dim) {
     return dim.a * dim.b + dim.a * dim.c + dim.b * dim.c;
+}
+
+Pos sourcePositionForDirection(const Grid& grid, const Pos& fuelPosition, const Direction& direction)
+{
+    Pos position{fuelPosition.x, fuelPosition.y, fuelPosition.z};
+    if (direction.dx > 0)
+    {
+        position.x = grid.width() - 1;
+    }
+    if (direction.dx < 0)
+    {
+        position.x = 0;
+    }
+    if (direction.dy > 0)
+    {
+        position.y = grid.height() - 1;
+    }
+    if (direction.dy < 0)
+    {
+        position.y = 0;
+    }
+    if (direction.dz > 0)
+    {
+        position.z = grid.depth() - 1;
+    }
+    if (direction.dz < 0)
+    {
+        position.z = 0;
+    }
+    return position;
+}
+
+bool canPlaceSourceAt(const Grid& grid, const Pos& position)
+{
+    if (!grid.isBoundary(position.x, position.y, position.z))
+    {
+        return false;
+    }
+    const BlockKind kind = grid.at(position.x, position.y, position.z).kind;
+    return kind == BlockKind::Casing || kind == BlockKind::Source;
 }
 
 #ifndef NDEBUG
@@ -271,6 +312,9 @@ void validateIndex(int index, int size, const char* label) {
 }
 
 int requiredSourceCountForFuels(const BuildRequest& request) {
+    if (request.massProduction.has_value()) {
+        return 0;
+    }
     int count = 0;
     for (int fuelIndex : request.fuelIndices) {
         if (!fuels().at(static_cast<size_t>(fuelIndex)).selfPriming) {
@@ -280,40 +324,78 @@ int requiredSourceCountForFuels(const BuildRequest& request) {
     return count;
 }
 
-void validateRequest(const BuildRequest& request) {
-    if (request.fuelIndices.empty()) {
+void validateRequest(const BuildRequest& request)
+{
+    const auto validateFrameDimension = [](int value, const char* axis) {
+        if (value < kMinReactorFrameSize || value > kMaxReactorFrameSize)
+        {
+            throw std::invalid_argument(std::string("反应堆最大尺寸的") + axis + "轴必须为 " +
+                std::to_string(kMinReactorFrameSize) + "～" + std::to_string(kMaxReactorFrameSize) + "。");
+        }
+    };
+    validateFrameDimension(request.maximumSize.lengthX, "长（x）");
+    validateFrameDimension(request.maximumSize.widthZ, "宽（z）");
+    validateFrameDimension(request.maximumSize.heightY, "高（y）");
+
+    if (request.fuelIndices.empty())
+    {
         throw std::invalid_argument("燃料单元数量至少为 1。");
     }
-    if (request.fuelIndices.size() != 1 && request.fuelIndices.size() != 2 &&
-        request.fuelIndices.size() != 4 && request.fuelIndices.size() != 5) {
+    if (request.massProduction.has_value())
+    {
+        if (request.fuelIndices.size() != 2U)
+        {
+            throw std::invalid_argument("量产模式必须选择两种燃料。");
+        }
+        for (int fuelIndex : request.fuelIndices)
+        {
+            validateIndex(fuelIndex, static_cast<int>(fuels().size()), "燃料");
+            if (fuels().at(static_cast<size_t>(fuelIndex)).selfPriming)
+            {
+                throw std::invalid_argument("双燃料量产暂不支持自启动燃料（WIP）。");
+            }
+        }
+    }
+    else if (request.fuelIndices.size() != 1 && request.fuelIndices.size() != 2 &&
+             request.fuelIndices.size() != 4 && request.fuelIndices.size() != 5)
+    {
         throw std::invalid_argument("燃料单元数量只能为 1、2、4 或 5。");
     }
-    for (int index : request.fuelIndices) {
+    for (int index : request.fuelIndices)
+    {
         validateIndex(index, static_cast<int>(fuels().size()), "燃料");
     }
-    if (request.selectedModeratorTypeIndices.empty()) {
+    if (request.selectedModeratorTypeIndices.empty())
+    {
         throw std::invalid_argument("结构生成需要至少选择一个减速剂。");
     }
-    if (request.selectedReflectorTypeIndices.empty()) {
+    if (request.selectedReflectorTypeIndices.empty())
+    {
         throw std::invalid_argument("结构生成需要至少选择一个中子反射器。");
     }
-    if (request.fuelIndices.size() == 5) {
+    if (!request.massProduction.has_value() && request.fuelIndices.size() == 5)
+    {
         validateIndex(request.irradiatorRecipeIndex, static_cast<int>(irradiatorRecipeTypes().size()), "辐照配方");
     }
-    for (int index : request.selectedModeratorTypeIndices) {
+    for (int index : request.selectedModeratorTypeIndices)
+    {
         validateIndex(index, static_cast<int>(moderatorTypes().size()), "减速剂");
     }
-    for (int index : request.selectedReflectorTypeIndices) {
+    for (int index : request.selectedReflectorTypeIndices)
+    {
         validateIndex(index, static_cast<int>(reflectorTypes().size()), "中子反射器");
     }
 }
 
-std::vector<Dimension> sortedDimensions() {
+std::vector<Dimension> sortedDimensions(const BuildRequest& request) {
     std::vector<Dimension> dims;
-    dims.reserve(kMaxSize * kMaxSize * kMaxSize);
-    for (int a = 1; a <= kMaxSize; ++a) {
-        for (int b = 1; b <= kMaxSize; ++b) {
-            for (int c = 1; c <= kMaxSize; ++c) {
+    const int maximumA = request.maximumSize.interiorA();
+    const int maximumB = request.maximumSize.interiorB();
+    const int maximumC = request.maximumSize.interiorC();
+    dims.reserve(maximumA * maximumB * maximumC);
+    for (int a = 1; a <= maximumA; ++a) {
+        for (int b = 1; b <= maximumB; ++b) {
+            for (int c = 1; c <= maximumC; ++c) {
                 dims.push_back({a, b, c});
             }
         }
@@ -600,7 +682,8 @@ bool isProtectedPosition(const StateVector* protectedPositions, int idx) {
 }
 
 void fillSupportBlocks(Grid& grid, const SupportBlockOptions* supportOptions,
-                       const StateVector* protectedPositions) {
+                       const StateVector* protectedPositions,
+                       const SupportFillStopPredicate& stopPredicate) {
     NCFR_PERF_COUNT(fillSupportCalls);
     NCFR_PERF_SCOPE(fillSupportNs);
     const SupportBlockOptions& support = effectiveSupportBlockOptions(supportOptions);
@@ -638,6 +721,11 @@ void fillSupportBlocks(Grid& grid, const SupportBlockOptions* supportOptions,
         }
     }
 
+    if (stopPredicate && stopPredicate(grid))
+    {
+        return;
+    }
+
     bool changed = true;
     for (int pass = 0; pass < 8 && changed; ++pass) {
         changed = false;
@@ -649,31 +737,40 @@ void fillSupportBlocks(Grid& grid, const SupportBlockOptions* supportOptions,
         StateVector functionalIrradiators;
         RuleContext context = optimisticRuleContext(grid, validSinks, functionalCells, activeModerators, activeReflectors,
                                                     functionalShields, functionalIrradiators);
-        for (const Pos& pos : grid.interiorPositions()) {
-            if (isProtectedPosition(protectedPositions, grid.index(pos.x, pos.y, pos.z))) {
-                continue;
-            }
-            Block& block = grid.at(pos.x, pos.y, pos.z);
-            if (block.kind != BlockKind::Empty) {
-                continue;
-            }
-            int bestType = -1;
-            int bestCooling = -1;
-            for (const SinkType& sink : sinkTypes()) {
-                if (sink.cooling <= bestCooling) {
-                    continue;
+        for (int z = 1; z <= grid.internalC(); ++z) {
+            for (int y = 1; y <= grid.internalB(); ++y) {
+                for (int x = 1; x <= grid.internalA(); ++x) {
+                    const Pos pos{x, y, z};
+                    if (isProtectedPosition(protectedPositions, grid.index(pos.x, pos.y, pos.z))) {
+                        continue;
+                    }
+                    Block& block = grid.at(pos.x, pos.y, pos.z);
+                    if (block.kind != BlockKind::Empty) {
+                        continue;
+                    }
+                    int bestType = -1;
+                    int bestCooling = -1;
+                    for (const SinkType& sink : sinkTypes()) {
+                        if (sink.cooling <= bestCooling) {
+                            continue;
+                        }
+                        block = {BlockKind::Sink, sink.index};
+                        if (optimisticSinkValidAt(grid, pos, context)) {
+                            bestType = sink.index;
+                            bestCooling = sink.cooling;
+                        }
+                    }
+                    if (bestType >= 0) {
+                        block = {BlockKind::Sink, bestType};
+                        changed = true;
+                    } else {
+                        block = {BlockKind::Empty, -1};
+                    }
                 }
-                block = {BlockKind::Sink, sink.index};
-                if (optimisticSinkValidAt(grid, pos, context)) {
-                    bestType = sink.index;
-                    bestCooling = sink.cooling;
-                }
             }
-            if (bestType >= 0) {
-                block = {BlockKind::Sink, bestType};
-                changed = true;
-            } else {
-                block = {BlockKind::Empty, -1};
+            if (stopPredicate && stopPredicate(grid))
+            {
+                return;
             }
         }
     }
@@ -764,8 +861,43 @@ int sourceCountInGrid(const Grid& grid) {
 }
 
 bool hasRequiredSources(const Grid& grid, const BuildRequest& request) {
-    return allSourcesTargetFuel(grid) &&
-           sourceCountInGrid(grid) == requiredSourceCountForFuels(request);
+    if (!allSourcesTargetFuel(grid)) {
+        return false;
+    }
+    if (!request.massProduction.has_value()) {
+        return sourceCountInGrid(grid) == requiredSourceCountForFuels(request);
+    }
+
+    std::set<int> fuelLayers;
+    for (const Pos& pos : grid.interiorPositions()) {
+        if (grid.at(pos.x, pos.y, pos.z).kind == BlockKind::FuelCell) {
+            fuelLayers.insert(pos.y);
+        }
+    }
+
+    std::set<int> sourceLayers;
+    for (int z = 0; z < grid.depth(); ++z) {
+        for (int y = 0; y < grid.height(); ++y) {
+            for (int x = 0; x < grid.width(); ++x) {
+                if (grid.at(x, y, z).kind != BlockKind::Source) {
+                    continue;
+                }
+                const int targetIndex =
+                    sourcePrimingTargetIndex(grid, {x, y, z});
+                if (targetIndex >= 0) {
+                    const int targetY =
+                        (targetIndex / grid.width()) % grid.height();
+                    sourceLayers.insert(targetY);
+                }
+            }
+        }
+    }
+    for (int fuelY : fuelLayers) {
+        if (sourceLayers.find(fuelY) == sourceLayers.end()) {
+            return false;
+        }
+    }
+    return !fuelLayers.empty();
 }
 
 bool hasRequiredFuelCells(const Grid& grid, const BuildRequest& request) {
@@ -775,6 +907,14 @@ bool hasRequiredFuelCells(const Grid& grid, const BuildRequest& request) {
         if (block.kind == BlockKind::FuelCell) {
             actualFuelIndices.push_back(block.type);
         }
+    }
+    if (request.massProduction.has_value()) {
+        const std::set<int> allowedFuelIndices(request.fuelIndices.begin(), request.fuelIndices.end());
+        return static_cast<int>(actualFuelIndices.size()) == request.massProduction->cellCount() &&
+               std::all_of(actualFuelIndices.begin(), actualFuelIndices.end(), [&](int fuelIndex)
+               {
+                   return allowedFuelIndices.find(fuelIndex) != allowedFuelIndices.end();
+               });
     }
     std::vector<int> expectedFuelIndices = request.fuelIndices;
     std::sort(actualFuelIndices.begin(), actualFuelIndices.end());
@@ -798,6 +938,9 @@ bool hasRequiredIrradiator(const Grid& grid, const BuildRequest& request,
     }
 
     const int functionalIrradiators = countFunctionalIrradiators(sim);
+    if (request.massProduction.has_value()) {
+        return irradiatorBlocks == 0 && functionalIrradiators == 0;
+    }
     if (request.fuelIndices.size() == 5) {
         return irradiatorBlocks == 1 && matchingRecipeBlocks == 1 &&
                functionalIrradiators == 1;
@@ -805,13 +948,25 @@ bool hasRequiredIrradiator(const Grid& grid, const BuildRequest& request,
     return irradiatorBlocks == 0 && functionalIrradiators == 0;
 }
 
+namespace {
+
+bool hasSupportedInteriorSize(const Grid& grid, const BuildRequest& request) {
+    const int maximumInternalB =
+        request.massProduction.has_value()
+            ? std::min(kMassProductionMaxInternalHeight, request.maximumSize.interiorB())
+            : request.maximumSize.interiorB();
+    return grid.internalA() >= 1 && grid.internalA() <= request.maximumSize.interiorA() &&
+           grid.internalB() >= 1 && grid.internalB() <= maximumInternalB &&
+           grid.internalC() >= 1 && grid.internalC() <= request.maximumSize.interiorC();
+}
+
+} // namespace
+
 bool isFinalReactorValidInternal(const Grid& grid, const BuildRequest& request,
                                  const FuelSimulation& sim) {
-    const bool sizeValid =
-        grid.internalA() >= 1 && grid.internalA() <= kMaxSize &&
-        grid.internalB() >= 1 && grid.internalB() <= kMaxSize &&
-        grid.internalC() >= 1 && grid.internalC() <= kMaxSize;
-    const bool usesOverallCooling = request.fuelIndices.size() == 5;
+    const bool sizeValid = hasSupportedInteriorSize(grid, request);
+    const bool usesOverallCooling =
+        request.massProduction.has_value() || request.fuelIndices.size() == 5;
     const bool operating = usesOverallCooling
         ? isOverallCoolingOperatingSimulation(grid, sim) &&
               !hasInvalidSinks(grid, sim) &&
@@ -1274,10 +1429,7 @@ OptimizationResult resultFromSimulation(Grid grid, const BuildRequest& request, 
     const bool finalValid =
         ncfr::isFinalReactorValid(finalGrid, request, finalSim);
 #ifndef NDEBUG
-    const bool sizeValid =
-        finalGrid.internalA() >= 1 && finalGrid.internalA() <= kMaxSize &&
-        finalGrid.internalB() >= 1 && finalGrid.internalB() <= kMaxSize &&
-        finalGrid.internalC() >= 1 && finalGrid.internalC() <= kMaxSize;
+    const bool sizeValid = hasSupportedInteriorSize(finalGrid, request);
     const bool sourcesValid = hasRequiredSources(finalGrid, request);
     const bool fuelCellsValid = hasRequiredFuelCells(finalGrid, request);
     const bool irradiatorValid =

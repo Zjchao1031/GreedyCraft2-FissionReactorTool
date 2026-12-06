@@ -433,7 +433,9 @@ Grid expandCoolingWithPreserver(Grid grid, const std::function<bool(Grid&)>& pre
                                 const std::atomic_bool* cancelRequested,
                                 const CoolingExpansionOptions& options,
                                 bool allowDisconnectedFunctionalBlocks,
-                                CoolingValidationPolicy coolingPolicy) {
+                                CoolingValidationPolicy coolingPolicy,
+                                const CoolingExpansionStateValidator& stateValidator,
+                                const CoolingExpansionProgressCallback& progressCallback) {
     FuelSimulation currentSim = simulateMixedFuel(grid);
     if (!coolingExpansionStartAllowed(grid, currentSim, allowDisconnectedFunctionalBlocks) ||
         coolingExpansionGoalReached(
@@ -546,6 +548,13 @@ Grid expandCoolingWithPreserver(Grid grid, const std::function<bool(Grid&)>& pre
 #endif
                 continue;
             }
+            if (stateValidator && !stateValidator(trial, trialSim))
+            {
+#ifndef NDEBUG
+                recordCoolingExpansionRejection(passStats, "invalidState", &trialSim);
+#endif
+                continue;
+            }
             if (!coolingExpansionMakesProgress(
                     trialSim, currentSim, allowDisconnectedFunctionalBlocks,
                     coolingPolicy)) {
@@ -592,6 +601,10 @@ Grid expandCoolingWithPreserver(Grid grid, const std::function<bool(Grid&)>& pre
 #endif
         grid = std::move(bestGrid);
         currentSim = std::move(bestSim);
+        if (progressCallback)
+        {
+            progressCallback(grid, currentSim);
+        }
         if (coolingExpansionHandoffReached(currentSim, options)) {
 #ifndef NDEBUG
             logCoolingExpansionCheckpoint("handoff", grid, currentSim, pass);

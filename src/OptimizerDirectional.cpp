@@ -42,17 +42,6 @@ Pos offset(const Pos& pos, const Direction& dir, int distance) {
     return {pos.x + dir.dx * distance, pos.y + dir.dy * distance, pos.z + dir.dz * distance};
 }
 
-Pos sourcePositionForDirection(const Grid& grid, const Pos& fuelPos, const Direction& dir) {
-    Pos pos{fuelPos.x, fuelPos.y, fuelPos.z};
-    if (dir.dx > 0) pos.x = grid.width() - 1;
-    if (dir.dx < 0) pos.x = 0;
-    if (dir.dy > 0) pos.y = grid.height() - 1;
-    if (dir.dy < 0) pos.y = 0;
-    if (dir.dz > 0) pos.z = grid.depth() - 1;
-    if (dir.dz < 0) pos.z = 0;
-    return pos;
-}
-
 void enumerateDirectionCombinations(int start, int remaining, std::vector<int>& current,
                                     std::vector<std::vector<int>>& combinations) {
     if (remaining == 0) {
@@ -73,8 +62,12 @@ std::vector<std::vector<int>> sourceDirectionCombinations(int sourceCount) {
     return combinations;
 }
 
-std::vector<Dimension> singleFuelSearchDimensions() {
-    return {{kMaxSize, kMaxSize, kMaxSize}};
+std::vector<Dimension> singleFuelSearchDimensions(const BuildRequest& request) {
+    return {{
+        request.maximumSize.interiorA(),
+        request.maximumSize.interiorB(),
+        request.maximumSize.interiorC(),
+    }};
 }
 
 bool placeDirectionalSources(Grid& grid, const BuildRequest& request, const Pos& fuelPos,
@@ -85,14 +78,10 @@ bool placeDirectionalSources(Grid& grid, const BuildRequest& request, const Pos&
     for (int sourceDirection : sourceDirections) {
         const Direction& dir = kSourceDirections.at(static_cast<size_t>(sourceDirection));
         const Pos sourcePos = sourcePositionForDirection(grid, fuelPos, dir);
-        if (!grid.isBoundary(sourcePos.x, sourcePos.y, sourcePos.z)) {
+        if (!canPlaceSourceAt(grid, sourcePos)) {
             return false;
         }
-        Block& block = grid.at(sourcePos.x, sourcePos.y, sourcePos.z);
-        if (block.kind != BlockKind::Casing && block.kind != BlockKind::Source) {
-            return false;
-        }
-        block = {BlockKind::Source, -1};
+        grid.at(sourcePos.x, sourcePos.y, sourcePos.z) = {BlockKind::Source, -1};
     }
     return allSourcesTargetFuel(grid);
 }

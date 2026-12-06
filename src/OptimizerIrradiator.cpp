@@ -22,8 +22,6 @@
 namespace ncfr::optimizer_detail {
 namespace {
 
-constexpr int kIrradiatorInteriorSize = kMaxSize;
-constexpr int kIrradiatorCenter = 12;
 constexpr int kIrradiatorFuelInputCount = 5;
 constexpr int kIrradiatorFuelDistance = kMaxIrradiatorLineModerators + 1;
 constexpr long long kIrradiatorManaDustCoolingHandoffThreshold = 12265;
@@ -35,6 +33,15 @@ constexpr double kActivationFluxEpsilon = 1e-9;
 constexpr ImproveOptions kIrradiatorImproveOptions{1, 1, 64};
 constexpr CoolingExpansionOptions kIrradiatorCoolingExpansionOptions{12, 2, 192, 3, 192, 64, 64, 3};
 constexpr Direction kIrradiatorReservedDirection{0, -1, 0};
+
+Pos irradiatorCenter(const BuildRequest& request)
+{
+    return {
+        (request.maximumSize.interiorA() + 1) / 2,
+        (request.maximumSize.interiorB() + 1) / 2,
+        (request.maximumSize.interiorC() + 1) / 2,
+    };
+}
 
 struct FixedBlock {
     Pos pos;
@@ -184,7 +191,8 @@ bool keepSourceLineOpen(Grid& grid, const FixedIrradiatorSkeleton& skeleton,
     }
 
     Pos pos = sourcePos;
-    for (int step = 1; step <= kMaxSize; ++step) {
+    const int maximumSteps = std::max({grid.width(), grid.height(), grid.depth()});
+    for (int step = 1; step <= maximumSteps; ++step) {
         if (axis == 0) pos.x += direction;
         if (axis == 1) pos.y += direction;
         if (axis == 2) pos.z += direction;
@@ -535,7 +543,7 @@ FixedIrradiatorSkeleton buildBaseSkeleton(const BuildRequest& request, const std
     FixedIrradiatorSkeleton skeleton;
     skeleton.sourceLineFallbackReflectorType = bestWeakSelectedReflectorType(request);
     const int centerModeratorType = strongestSelectedModeratorType(request);
-    const Pos center{kIrradiatorCenter, kIrradiatorCenter, kIrradiatorCenter};
+    const Pos center = irradiatorCenter(request);
     if (!addFixedBlock(skeleton, center, {BlockKind::Irradiator, request.irradiatorRecipeIndex})) {
         throw std::runtime_error("中心辐照仓骨架发生方块冲突。");
     }
@@ -617,7 +625,7 @@ FixedIrradiatorSkeleton buildBaseSkeleton(const BuildRequest& request, const std
 }
 
 Grid buildIrradiatorSkeletonGrid(const BuildRequest& request, FixedIrradiatorSkeleton& skeleton) {
-    Grid grid = makeShell(kIrradiatorInteriorSize, kIrradiatorInteriorSize, kIrradiatorInteriorSize);
+    Grid grid = makeShell(request.maximumSize.interiorA(), request.maximumSize.interiorB(), request.maximumSize.interiorC());
     if (!restoreFixedIrradiatorSkeleton(grid, skeleton)) {
         throw std::runtime_error("无法恢复中心辐照仓固定骨架。");
     }

@@ -13,8 +13,6 @@
 namespace ncfr {
 namespace {
 
-constexpr int kFissionMaxSize = 24;
-
 std::vector<Pos> allPositions(const Grid& grid) {
     std::vector<Pos> positions;
     positions.reserve(static_cast<size_t>(grid.volume()));
@@ -222,7 +220,7 @@ int sourcePrimingTargetIndex(const Grid& grid, const Pos& sourcePos) {
     }
 
     Pos pos = sourcePos;
-    for (int step = 1; step <= kFissionMaxSize; ++step) {
+    while (true) {
         if (axis == 0) pos.x += direction;
         if (axis == 1) pos.y += direction;
         if (axis == 2) pos.z += direction;
@@ -484,6 +482,7 @@ WallConnectionResult evaluateHeatingClusterWallConnections(const Grid& grid, con
         }
         if (!connectedToWall) {
             ++result.disconnectedHeatingClusters;
+            result.disconnectedHeatingClusterPositions.push_back(indexToPos(grid, start));
         }
     }
     return result;

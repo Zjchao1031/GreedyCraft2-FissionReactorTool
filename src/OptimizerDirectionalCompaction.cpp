@@ -166,7 +166,35 @@ std::optional<Grid> compactInteriorPlanesPreservingSources(const Grid& grid, con
     return applyDirectionalCompactionPlan(grid, *plan, request, sourceDirections, fuelLines);
 }
 
-std::optional<Grid> compactInteriorPlanesPreservingSourceTargets(
+std::optional<Pos> InteriorCompactionResult::mapPosition(const Pos& position) const
+{
+    const auto mapCoordinate = [](int value, int oldInternalSize, int newInternalSize, const std::vector<int>& map) -> std::optional<int>
+    {
+        if (value == 0)
+        {
+            return 0;
+        }
+        if (value == oldInternalSize + 1)
+        {
+            return newInternalSize + 1;
+        }
+        if (value < 1 || value > oldInternalSize || static_cast<size_t>(value) >= map.size() || map.at(static_cast<size_t>(value)) <= 0)
+        {
+            return std::nullopt;
+        }
+        return map.at(static_cast<size_t>(value));
+    };
+    const std::optional<int> x = mapCoordinate(position.x, oldInternalA, grid.internalA(), mapX);
+    const std::optional<int> y = mapCoordinate(position.y, oldInternalB, grid.internalB(), mapY);
+    const std::optional<int> z = mapCoordinate(position.z, oldInternalC, grid.internalC(), mapZ);
+    if (!x.has_value() || !y.has_value() || !z.has_value())
+    {
+        return std::nullopt;
+    }
+    return Pos{*x, *y, *z};
+}
+
+std::optional<InteriorCompactionResult> compactInteriorPlanesPreservingSourceTargetsWithMapping(
     const Grid& grid, int paddingPlanes, bool keepConductors) {
     NCFR_PERF_COUNT(compactInteriorPlanesCalls);
     NCFR_PERF_SCOPE(compactInteriorPlanesNs);
@@ -272,7 +300,26 @@ std::optional<Grid> compactInteriorPlanesPreservingSourceTargets(
     if (!matchesSourcePrimingTargets(compacted, expectedTargets)) {
         return std::nullopt;
     }
-    return compacted;
+    return InteriorCompactionResult{
+        std::move(compacted),
+        plan->mapX,
+        plan->mapY,
+        plan->mapZ,
+        grid.internalA(),
+        grid.internalB(),
+        grid.internalC(),
+    };
+}
+
+std::optional<Grid> compactInteriorPlanesPreservingSourceTargets(
+    const Grid& grid, int paddingPlanes, bool keepConductors) {
+    std::optional<InteriorCompactionResult> result =
+        compactInteriorPlanesPreservingSourceTargetsWithMapping(
+            grid, paddingPlanes, keepConductors);
+    if (!result.has_value()) {
+        return std::nullopt;
+    }
+    return std::move(result->grid);
 }
 
 } // namespace ncfr::optimizer_detail

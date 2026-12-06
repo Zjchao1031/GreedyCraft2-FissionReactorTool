@@ -3,6 +3,7 @@
 #include "OptimizerCommon.h"
 #include "OptimizerDirectional.h"
 #include "OptimizerIrradiator.h"
+#include "OptimizerMassProduction.h"
 #include "OptimizerMerge.h"
 #include "OptimizerSingle.h"
 #include "Perf.h"
@@ -65,6 +66,13 @@ public:
     }
 };
 
+class MassProductionStrategy final : public OptimizationStrategy {
+public:
+    OptimizationResult optimize(const BuildRequest& request, const std::atomic_bool* cancelRequested) const override {
+        return optimizeMassProductionLayout(request, cancelRequested);
+    }
+};
+
 class UnimplementedStrategy final : public OptimizationStrategy {
 public:
     OptimizationResult optimize(const BuildRequest&, const std::atomic_bool*) const override {
@@ -78,8 +86,12 @@ const OptimizationStrategy& selectStrategy(const BuildRequest& request) {
     static const DualFuelStrategy dualFuelStrategy;
     static const QuadFuelStrategy quadFuelStrategy;
     static const FiveFuelIrradiatorStrategy fiveFuelIrradiatorStrategy;
+    static const MassProductionStrategy massProductionStrategy;
     static const UnimplementedStrategy unimplementedStrategy;
 
+    if (request.massProduction.has_value()) {
+        return massProductionStrategy;
+    }
     if (request.fuelIndices.size() == 1) {
         return fuels().at(static_cast<size_t>(request.fuelIndices.front())).selfPriming
             ? static_cast<const OptimizationStrategy&>(singleSelfStartingFuelStrategy)
@@ -119,7 +131,12 @@ OptimizationResult optimizeLayout(const BuildRequest& request, const std::atomic
 #ifndef NDEBUG
         {
             const char* mode = "unsupported";
-            if (request.fuelIndices.size() == 1) {
+            std::string configuredInterior = std::to_string(request.maximumSize.interiorA()) + "x" +
+                std::to_string(request.maximumSize.interiorB()) + "x" +
+                std::to_string(request.maximumSize.interiorC());
+            if (request.massProduction.has_value()) {
+                mode = "massProduction";
+            } else if (request.fuelIndices.size() == 1) {
                 mode = "single";
             } else if (request.fuelIndices.size() == 2) {
                 mode = "dual";
@@ -129,9 +146,12 @@ OptimizationResult optimizeLayout(const BuildRequest& request, const std::atomic
                 mode = "irradiator";
             }
             std::ostringstream os;
+            const int requestedFuelCells = request.massProduction.has_value()
+                ? request.massProduction->cellCount()
+                : static_cast<int>(request.fuelIndices.size());
             os << "mode=" << mode
-               << " fuelCells=" << request.fuelIndices.size()
-               << " initialInterior=" << kMaxSize << "x" << kMaxSize << "x" << kMaxSize;
+               << " fuelCells=" << requestedFuelCells
+               << " configuredInterior=" << configuredInterior;
             NCFR_PERF_CHECKPOINT("generation.frame", os.str().c_str());
         }
 #endif

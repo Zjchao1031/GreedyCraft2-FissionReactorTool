@@ -58,23 +58,102 @@ ReactorGridWidget::ReactorGridWidget(QWidget* parent) : QTableWidget(parent) {
 void ReactorGridWidget::setGrid(const ncfr::Grid* grid) {
     grid_ = grid;
     layer_ = 0;
+    dragging_ = false;
+    dragButton_ = Qt::NoButton;
+    dragLastX_ = -1;
+    dragLastZ_ = -1;
     refresh();
 }
 
 void ReactorGridWidget::setLayer(int layer) {
     layer_ = layer;
+    dragging_ = false;
+    dragButton_ = Qt::NoButton;
+    dragLastX_ = -1;
+    dragLastZ_ = -1;
+    refresh();
+}
+
+void ReactorGridWidget::refreshGrid() {
     refresh();
 }
 
 void ReactorGridWidget::mousePressEvent(QMouseEvent* event) {
     clearSelection();
     setCurrentIndex(QModelIndex());
+    dragging_ = false;
+    dragButton_ = Qt::NoButton;
+    dragLastX_ = -1;
+    dragLastZ_ = -1;
+    if ((event->button() == Qt::LeftButton || event->button() == Qt::RightButton) &&
+        grid_ != nullptr &&
+        layer_ >= 0 && layer_ < grid_->height()) {
+        const QModelIndex clicked = indexAt(event->pos());
+        if (clicked.isValid()) {
+            const int x = clicked.column();
+            const int z = clicked.row();
+            if (grid_->inBounds(x, layer_, z)) {
+                dragging_ = true;
+                dragButton_ = event->button();
+                dragLastX_ = x;
+                dragLastZ_ = z;
+                if (event->button() == Qt::LeftButton) {
+                    emit cellDragSegment(x, z, x, z, layer_);
+                } else {
+                    emit cellResetSegment(x, z, x, z, layer_);
+                }
+            }
+        }
+    }
     event->accept();
 }
 
 void ReactorGridWidget::mouseMoveEvent(QMouseEvent* event) {
     clearSelection();
     setCurrentIndex(QModelIndex());
+    if (!dragging_ || dragButton_ == Qt::NoButton || !(event->buttons() & dragButton_)) {
+        if (!(event->buttons() & dragButton_)) {
+            dragging_ = false;
+            dragButton_ = Qt::NoButton;
+            dragLastX_ = -1;
+            dragLastZ_ = -1;
+        }
+        event->accept();
+        return;
+    }
+
+    const QModelIndex hovered = indexAt(event->pos());
+    if (!hovered.isValid() || grid_ == nullptr || layer_ < 0 || layer_ >= grid_->height()) {
+        dragLastX_ = -1;
+        dragLastZ_ = -1;
+        event->accept();
+        return;
+    }
+
+    const int x = hovered.column();
+    const int z = hovered.row();
+    if (!grid_->inBounds(x, layer_, z)) {
+        dragLastX_ = -1;
+        dragLastZ_ = -1;
+        event->accept();
+        return;
+    }
+
+    if (dragLastX_ < 0 || dragLastZ_ < 0) {
+        if (dragButton_ == Qt::LeftButton) {
+            emit cellDragSegment(x, z, x, z, layer_);
+        } else {
+            emit cellResetSegment(x, z, x, z, layer_);
+        }
+    } else if (x != dragLastX_ || z != dragLastZ_) {
+        if (dragButton_ == Qt::LeftButton) {
+            emit cellDragSegment(dragLastX_, dragLastZ_, x, z, layer_);
+        } else {
+            emit cellResetSegment(dragLastX_, dragLastZ_, x, z, layer_);
+        }
+    }
+    dragLastX_ = x;
+    dragLastZ_ = z;
     event->accept();
 }
 
@@ -95,6 +174,10 @@ void ReactorGridWidget::mouseReleaseEvent(QMouseEvent* event) {
             }
         }
     }
+    dragging_ = false;
+    dragButton_ = Qt::NoButton;
+    dragLastX_ = -1;
+    dragLastZ_ = -1;
     event->accept();
 }
 
@@ -102,6 +185,10 @@ void ReactorGridWidget::wheelEvent(QWheelEvent* event) {
     QTableWidget::wheelEvent(event);
     clearSelection();
     setCurrentIndex(QModelIndex());
+    dragging_ = false;
+    dragButton_ = Qt::NoButton;
+    dragLastX_ = -1;
+    dragLastZ_ = -1;
     viewport()->update();
 }
 

@@ -678,7 +678,10 @@ MergeBuildResult buildMergedGridFromBlocks(const BuildRequest& request,
     const int a = maxX - minX + 1;
     const int b = maxY - minY + 1;
     const int c = maxZ - minZ + 1;
-    if (a <= 0 || b <= 0 || c <= 0 || a > kMaxSize || b > kMaxSize || c > kMaxSize) {
+    if (a <= 0 || b <= 0 || c <= 0 ||
+        a > request.maximumSize.interiorA() ||
+        b > request.maximumSize.interiorB() ||
+        c > request.maximumSize.interiorC()) {
         return mergeBuildFailure(MergeBuildFailureKind::Size);
     }
 
@@ -1126,32 +1129,33 @@ QuadFuelPositionPattern quadRingPattern(
         }}};
 }
 
-std::vector<QuadFuelPositionPattern> quadFuelPositionPatterns() {
-    const int center = (kMaxSize + 1) / 2;
-    const int fuelX = center;
+std::vector<QuadFuelPositionPattern> quadFuelPositionPatterns(const BuildRequest& request) {
+    const int fuelX = (request.maximumSize.interiorA() + 1) / 2;
+    const int centerY = (request.maximumSize.interiorB() + 1) / 2;
+    const int centerZ = (request.maximumSize.interiorC() + 1) / 2;
     std::vector<QuadFuelPositionPattern> patterns;
 
     // The first candidates form a square when viewed from the -X side.
-    patterns.push_back(quadRingPattern(fuelX, center, center, 1, 1));
-    patterns.push_back(quadRingPattern(fuelX, center, center, 2, 2));
-    patterns.push_back(quadRingPattern(fuelX, center, center, 3, 3));
-    patterns.push_back(quadRingPattern(fuelX, center, center, 1, 2));
-    patterns.push_back(quadRingPattern(fuelX, center, center, 2, 1));
+    patterns.push_back(quadRingPattern(fuelX, centerY, centerZ, 1, 1));
+    patterns.push_back(quadRingPattern(fuelX, centerY, centerZ, 2, 2));
+    patterns.push_back(quadRingPattern(fuelX, centerY, centerZ, 3, 3));
+    patterns.push_back(quadRingPattern(fuelX, centerY, centerZ, 1, 2));
+    patterns.push_back(quadRingPattern(fuelX, centerY, centerZ, 2, 1));
 
     // Fall back to line arrangements only after every square cross-section fails.
     patterns.push_back(QuadFuelPositionPattern{
         std::array<Pos, 4>{{
-            {fuelX, center - 3, center},
-            {fuelX, center - 1, center},
-            {fuelX, center + 1, center},
-            {fuelX, center + 3, center},
+            {fuelX, centerY - 3, centerZ},
+            {fuelX, centerY - 1, centerZ},
+            {fuelX, centerY + 1, centerZ},
+            {fuelX, centerY + 3, centerZ},
         }}});
     patterns.push_back(QuadFuelPositionPattern{
         std::array<Pos, 4>{{
-            {fuelX, center, center - 3},
-            {fuelX, center, center - 1},
-            {fuelX, center, center + 1},
-            {fuelX, center, center + 3},
+            {fuelX, centerY, centerZ - 3},
+            {fuelX, centerY, centerZ - 1},
+            {fuelX, centerY, centerZ + 1},
+            {fuelX, centerY, centerZ + 3},
         }}});
     return patterns;
 }
@@ -1237,7 +1241,7 @@ std::optional<QuadFuelLineSkeleton> buildQuadFuelLineSkeleton(
     const BuildRequest& request,
     const std::array<FuelLineSpec, 4>& lines,
     const QuadFuelPositionPattern& pattern) {
-    Grid grid = makeShell(kMaxSize, kMaxSize, kMaxSize);
+    Grid grid = makeShell(request.maximumSize.interiorA(), request.maximumSize.interiorB(), request.maximumSize.interiorC());
     StateVector protectedPositions(
         static_cast<size_t>(grid.volume()), false);
     std::vector<FuelLayoutContext> fuelContexts;

@@ -17,7 +17,7 @@
 
 namespace ncfr::optimizer_detail {
 
-inline constexpr int kMaxSize = 24;
+inline constexpr int kMaxSize = ncfr::kMaxReactorInteriorSize;
 
 struct Dimension { int a = 1; int b = 1; int c = 1; };
 enum class CoolingValidationPolicy {
